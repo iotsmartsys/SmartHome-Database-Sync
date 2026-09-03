@@ -82,7 +82,7 @@ test('handler não chama a aplicação com payload MQTT inválido', async () => 
   assert.equal(called, false);
 });
 
-test('validador de métricas aceita o contrato MQTT e rejeita campos numéricos inválidos', () => {
+test('validador de métricas aceita campos dinâmicos e exige somente device_id válido', () => {
   const payload = {
     device_id: 'esp32c6-FFFE17',
     uptime_ms: 432758344,
@@ -99,17 +99,9 @@ test('validador de métricas aceita o contrato MQTT e rejeita campos numéricos 
     },
   };
 
+  payload.metric_added_later = { arbitrary: ['value'] };
+
   assert.equal(validateMetricsPayload(payload), payload);
-  assert.throws(
-    () => validateMetricsPayload({ ...payload, uptime_ms: 1.5 }),
-    /uptime_ms deve ser um número inteiro seguro/,
-  );
-  assert.throws(
-    () => validateMetricsPayload({ ...payload, cpu_percent: '99.8' }),
-    /cpu_percent deve ser um número finito/,
-  );
-  assert.throws(
-    () => validateMetricsPayload({ ...payload, network: undefined }),
-    /network deve ser um objeto/,
-  );
+  assert.throws(() => validateMetricsPayload({ uptime_ms: 10 }), /device_id/);
+  assert.throws(() => validateMetricsPayload([]), /payload de métricas deve ser um objeto/);
 });

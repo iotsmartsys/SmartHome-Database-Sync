@@ -93,14 +93,14 @@ test('caso de uso de propriedade trata device_state como patch de dispositivo', 
   assert.equal(result.action, 'device_updated');
 });
 
-test('caso de uso de métricas converte o payload MQTT para o contrato da API', async () => {
-  let persisted;
+test('caso de uso de métricas transforma dinamicamente cada campo em propriedade', async () => {
+  const persisted = [];
   const application = createApplication({
     logger: createLogger(),
     deviceApi: {
-      createDeviceMetrics: async (deviceId, metrics) => {
-        persisted = { deviceId, metrics };
-        return { status: 204 };
+      upsertProperty: async (deviceId, property) => {
+        persisted.push({ deviceId, property });
+        return { status: 200 };
       },
     },
   });
@@ -113,6 +113,7 @@ test('caso de uso de métricas converte o payload MQTT para o contrato da API', 
     memory_percent: 34.9,
     temperature_c: 52.6,
     frequency_mhz: 160,
+    new_metric: true,
     network: {
       rssi: -46,
       last_desconnected: 176666,
@@ -121,23 +122,34 @@ test('caso de uso de métricas converte o payload MQTT para o contrato da API', 
     },
   });
 
-  assert.deepEqual(persisted, {
-    deviceId: 'esp32c6-FFFE17',
-    metrics: {
-      device_id: 'esp32c6-FFFE17',
-      uptime_ms: 432758344,
-      cpu_cores: 1,
-      cpu_percent: 99.8,
-      memory_percent: 34.9,
-      temperature_c: 52.6,
-      frequency_mhz: 160,
-      network: {
-        rssi: -46,
-        last_disconnection_uptime_ms: 176666,
-        disconnection_reason: 0,
-        connection_count: 2,
+  assert.deepEqual(
+    persisted.map(({ property }) => property),
+    [
+      { name: 'uptime_ms', description: 'uptime_ms', value: '432758344' },
+      { name: 'cpu_cores', description: 'cpu_cores', value: '1' },
+      { name: 'cpu_percent', description: 'cpu_percent', value: '99.8' },
+      { name: 'memory_percent', description: 'memory_percent', value: '34.9' },
+      { name: 'temperature_c', description: 'temperature_c', value: '52.6' },
+      { name: 'frequency_mhz', description: 'frequency_mhz', value: '160' },
+      { name: 'new_metric', description: 'new_metric', value: 'true' },
+      { name: 'network.rssi', description: 'network.rssi', value: '-46' },
+      {
+        name: 'network.last_desconnected',
+        description: 'network.last_desconnected',
+        value: '176666',
       },
-    },
-  });
+      {
+        name: 'network.desconnected_rason',
+        description: 'network.desconnected_rason',
+        value: '0',
+      },
+      {
+        name: 'network.connection_count',
+        description: 'network.connection_count',
+        value: '2',
+      },
+    ],
+  );
+  assert.ok(persisted.every(({ deviceId }) => deviceId === 'esp32c6-FFFE17'));
   assert.deepEqual(result, { action: 'device_metrics_persisted' });
 });
