@@ -15,6 +15,7 @@ module.exports = [
         process: 'readonly',
         require: 'readonly',
         setImmediate: 'readonly',
+        clearTimeout: 'readonly',
         setTimeout: 'readonly',
         URL: 'readonly',
       },

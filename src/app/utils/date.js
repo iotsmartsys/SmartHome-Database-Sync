@@ -13,6 +13,4 @@ function formatDate(date = new Date()) {
 module.exports = {
   formatDate,
   getCurrentFormattedDate: formatDate,
-  // Compatibilidade temporária com consumidores do nome antigo.
-  getCurrentFormatedDate: formatDate,
 };

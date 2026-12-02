@@ -106,3 +106,40 @@ test('handler de métricas encaminha payload validado para a aplicação', async
   await handlers.handleMessage({}, 'device/metrics', Buffer.from(JSON.stringify(message)));
   assert.deepEqual(payload, message);
 });
+
+test('falha e mensagem inválida ficam isoladas de trabalho concorrente em drenagem', async () => {
+  const { EventEmitter } = require('node:events');
+  const client = new EventEmitter();
+  const errors = [];
+  const finished = [];
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const drain = createHandlers({
+    topics: { metrics: 'metrics' },
+    appLogger: {
+      error(meta) {
+        errors.push(meta);
+      },
+    },
+    application: {
+      async processDeviceMetrics({ device_id }) {
+        if (device_id === 'first') await gate;
+        if (device_id === 'broken') throw new Error('synthetic-sensitive-value');
+        finished.push(device_id);
+      },
+    },
+  }).registerHandlers(client);
+  for (const id of ['first', 'broken', 'next'])
+    client.emit('message', 'metrics', Buffer.from(JSON.stringify({ device_id: id })));
+  client.emit('message', 'metrics', Buffer.from('{'));
+  const stopped = drain();
+  client.emit('message', 'metrics', Buffer.from('{"device_id":"late"}'));
+  assert.deepEqual(finished, ['next']);
+  release();
+  await stopped;
+  assert.deepEqual(finished, ['next', 'first']);
+  assert.deepEqual(errors.map((e) => e.code).sort(), ['HANDLER_ERROR', 'VALIDATION_ERROR']);
+  assert.equal(JSON.stringify(errors).includes('synthetic-sensitive-value'), false);
+});

@@ -3,13 +3,22 @@ const test = require('node:test');
 
 const { createConfig, validateConfig } = require('../../src/app/utils/config');
 
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dbsync-'));
+test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+const file = path.join(dir, 'password');
+fs.writeFileSync(file, ' synthetic password \r\n');
+
 function validEnvironment(overrides = {}) {
   return {
     MQTT_HOST: 'broker.local',
     MQTT_PORT: '8883',
     MQTT_PROTOCOL: 'mqtts',
-    MQTT_USER_NAME: 'service',
-    MQTT_PASSWORD: 'secret',
+    MQTT_USERNAME: 'service',
+    MQTT_AUTH_MODE: 'username_password',
+    MQTT_PASSWORD_FILE: file,
     API_URL: 'https://api.example.com',
     ...overrides,
   };
@@ -43,19 +52,46 @@ test('configuração acumula erros e falha antes da inicialização', () => {
   );
 });
 
-test('usuário e senha MQTT devem ser fornecidos juntos', () => {
-  const config = createConfig(validEnvironment({ MQTT_PASSWORD: undefined }));
-
-  assert.throws(
-    () => validateConfig(config),
-    /MQTT_USER_NAME e MQTT_PASSWORD devem ser informados juntos/,
-  );
+test('secret local preserva espaços e remove o terminador de linha', () => {
+  assert.equal(createConfig(validEnvironment()).mqtt_password, ' synthetic password ');
 });
 
-test('credenciais MQTT são opcionais quando ambas estão ausentes', () => {
-  const config = createConfig(
-    validEnvironment({ MQTT_USER_NAME: undefined, MQTT_PASSWORD: undefined }),
-  );
+test('Production rejeita credenciais antigas, modo incorreto e usuário ausente', () => {
+  for (const invalid of [
+    { MQTT_PASSWORD_FILE: undefined, MQTT_PASSWORD: 'synthetic' },
+    { MQTT_USERNAME: undefined, MQTT_USER_NAME: 'legacy' },
+    { MQTT_AUTH_MODE: 'anonymous' },
+  ]) {
+    assert.throws(
+      () => validateConfig(createConfig(validEnvironment({ NODE_ENV: 'production', ...invalid }))),
+      /Configuração inválida/,
+    );
+  }
+});
 
-  assert.doesNotThrow(() => validateConfig(config));
+test('arquivo ausente, vazio ou ilegível gera apenas diagnóstico estático', () => {
+  const empty = path.join(dir, 'empty');
+  fs.writeFileSync(empty, '  \n');
+  for (const invalid of [empty, dir, path.join(dir, 'missing')]) {
+    assert.throws(() => createConfig(validEnvironment({ MQTT_PASSWORD_FILE: invalid })), {
+      message: 'MQTT_PASSWORD_FILE vazio ou ilegível',
+    });
+  }
+});
+
+test('entrada de produção rejeita senha legada antes de tentar MQTT', () => {
+  const { spawnSync } = require('node:child_process');
+  const result = spawnSync(process.execPath, [require.resolve('../../src/app/app')], {
+    encoding: 'utf8',
+    env: {
+      ...validEnvironment(),
+      NODE_ENV: 'production',
+      MQTT_PASSWORD_FILE: '',
+      MQTT_PASSWORD: 'legacy-private-value',
+    },
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /MQTT_PASSWORD_FILE/);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr.includes('legacy-private-value'), false);
 });

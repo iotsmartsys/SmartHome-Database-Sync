@@ -1,3 +1,18 @@
+const { readFileSync } = require('node:fs');
+
+class ConfigError extends Error {}
+
+function readPassword(path) {
+  if (!path) return '';
+  try {
+    const value = readFileSync(path, 'utf8').replace(/\r?\n$/, '');
+    if (value.trim()) return value;
+  } catch {
+    // O caminho e o conteúdo não devem aparecer na exceção.
+  }
+  throw new ConfigError('MQTT_PASSWORD_FILE vazio ou ilegível');
+}
+
 const ALLOWED_MQTT_PROTOCOLS = new Set(['mqtt', 'mqtts', 'ws', 'wss']);
 
 function parsePort(value) {
@@ -10,16 +25,15 @@ function createConfig(env = process.env) {
     host_name_mqtt: env.MQTT_HOST,
     host_port_mqtt: parsePort(env.MQTT_PORT),
     mqtt_protocol: env.MQTT_PROTOCOL || 'mqtt',
-    mqtt_user_name: env.MQTT_USER_NAME,
-    mqtt_password: env.MQTT_PASSWORD,
+    mqtt_user_name: env.MQTT_USERNAME,
+    mqtt_password: readPassword(env.MQTT_PASSWORD_FILE),
+    mqtt_auth_mode: env.MQTT_AUTH_MODE,
     mqtt_client_id: env.MQTT_CLIENT_ID || 'database_sync_local-client',
-    mqtt_topic: env.MQTT_TOPIC || 'device/state',
+    mqtt_topic: env.MQTT_SUBSCRIBE_TOPIC || 'device/state',
     mqtt_publish_topic: env.MQTT_PUBLISH_TOPIC || 'device/updated',
     mqtt_topic_discovery: env.MQTT_TOPIC_SMARTHOME_DISCOVERY || 'smarthome/discovery',
     mqtt_topic_metrics: env.MQTT_TOPIC_METRICS || 'device/metrics',
     api_url: env.API_URL,
-    api_key: env.API_KEY || '',
-    api_authorization: env.API_AUTHORIZATION || '',
     log_level: env.LOG_LEVEL || 'info',
     service_name: env.MQTT_CLIENT_ID || 'smart-home-database-sync',
     environment: env.NODE_ENV || env.ENV || 'development',
@@ -47,7 +61,7 @@ function validateConfig(config) {
   }
 
   for (const [name, value] of [
-    ['MQTT_TOPIC', config.mqtt_topic],
+    ['MQTT_SUBSCRIBE_TOPIC', config.mqtt_topic],
     ['MQTT_PUBLISH_TOPIC', config.mqtt_publish_topic],
     ['MQTT_TOPIC_SMARTHOME_DISCOVERY', config.mqtt_topic_discovery],
     ['MQTT_TOPIC_METRICS', config.mqtt_topic_metrics],
@@ -56,14 +70,13 @@ function validateConfig(config) {
     if (!isNonEmptyString(value)) errors.push(`${name} não pode ser vazio`);
   }
 
-  const hasUsername = isNonEmptyString(config.mqtt_user_name);
-  const hasPassword = isNonEmptyString(config.mqtt_password);
-  if (hasUsername !== hasPassword) {
-    errors.push('MQTT_USER_NAME e MQTT_PASSWORD devem ser informados juntos');
-  }
+  if (config.mqtt_auth_mode !== 'username_password')
+    errors.push('MQTT_AUTH_MODE deve ser username_password');
+  if (!isNonEmptyString(config.mqtt_user_name)) errors.push('MQTT_USERNAME é obrigatório');
+  if (!isNonEmptyString(config.mqtt_password)) errors.push('MQTT_PASSWORD_FILE é obrigatório');
 
   if (errors.length > 0) {
-    throw new Error(`Configuração inválida:\n- ${errors.join('\n- ')}`);
+    throw new ConfigError(`Configuração inválida:\n- ${errors.join('\n- ')}`);
   }
 
   return config;
@@ -87,6 +100,7 @@ const config = createConfig();
 
 module.exports = Object.freeze({
   ...config,
+  isConfigError: (error) => error instanceof ConfigError,
   createConfig,
   validateConfig,
 });

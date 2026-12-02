@@ -22,6 +22,7 @@ function createConnectionLogContext(options) {
 
 function createClient() {
   const options = {
+    resubscribe: false,
     host: host_name_mqtt,
     port: host_port_mqtt,
     protocol: mqtt_protocol,
@@ -36,8 +37,8 @@ function createClient() {
   client.on('connect', () => {
     logger.info('Conectado ao MQTT com autenticação');
   });
-  client.on('error', (err) => {
-    logger.error({ err }, 'Erro no cliente MQTT');
+  client.on('error', () => {
+    logger.error('Erro no cliente MQTT');
   });
   client.on('offline', () => {
     logger.info('Cliente MQTT está offline');
