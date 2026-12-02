@@ -12,7 +12,7 @@ function createProcessPropertyUpdate({ deviceApi, logger }) {
     if (propertyName === 'device_state') {
       const response = await deviceApi.updateDevice(deviceId, [createPatch('state', value)]);
       logger.info(
-        { device_id: deviceId, state: value, status: response.status },
+        { device_id: deviceId, status: response.status },
         'Estado do dispositivo atualizado',
       );
       return { action: 'device_updated', deviceId };

@@ -1,6 +1,8 @@
+const { isDeviceNotFoundResponse } = require('../domain/capability-rules');
+
 class ApplicationError extends Error {
-  constructor(message, { code = 'APPLICATION_ERROR', cause, details, retryable = false } = {}) {
-    super(message, { cause });
+  constructor(message, { code = 'APPLICATION_ERROR', details, retryable = false } = {}) {
+    super(message);
     this.name = this.constructor.name;
     this.code = code;
     this.details = details;
@@ -15,18 +17,17 @@ class ValidationError extends ApplicationError {
 }
 
 class NotFoundError extends ApplicationError {
-  constructor(message, { cause, details, response } = {}) {
-    super(message, { code: 'NOT_FOUND', cause, details, retryable: false });
+  constructor(message, { details, response } = {}) {
+    super(message, { code: 'NOT_FOUND', details, retryable: false });
     this.status = 404;
     this.response = response;
   }
 }
 
 class InfrastructureError extends ApplicationError {
-  constructor(message, { cause, details, status, response } = {}) {
+  constructor(message, { details, status } = {}) {
     super(message, {
       code: 'INFRASTRUCTURE_ERROR',
-      cause,
       details,
       retryable:
         status === undefined ||
@@ -36,7 +37,6 @@ class InfrastructureError extends ApplicationError {
         status >= 500,
     });
     this.status = status;
-    this.response = response;
   }
 }
 
@@ -52,11 +52,14 @@ function toInfrastructureError(error, message, details) {
   if (error instanceof ApplicationError) return error;
 
   const status = getHttpStatus(error);
-  const response = error?.response?.data;
+  const response =
+    status === 404 && isDeviceNotFoundResponse(error?.response?.data)
+      ? 'device not found'
+      : undefined;
   if (status === 404) {
-    return new NotFoundError(message, { cause: error, details, response });
+    return new NotFoundError(message, { details, response });
   }
-  return new InfrastructureError(message, { cause: error, details, status, response });
+  return new InfrastructureError(message, { details, status });
 }
 
 module.exports = {

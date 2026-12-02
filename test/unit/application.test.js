@@ -153,3 +153,24 @@ test('caso de uso de métricas transforma dinamicamente cada campo em propriedad
   assert.ok(persisted.every(({ deviceId }) => deviceId === 'esp32c6-FFFE17'));
   assert.deepEqual(result, { action: 'device_metrics_persisted' });
 });
+
+test('falha no segundo PUT mantém o primeiro e permite nova mensagem após recuperação', async () => {
+  const writes = [];
+  let available = false;
+  const application = createApplication({
+    logger: createLogger(),
+    deviceApi: {
+      async upsertProperty(_id, property) {
+        if (property.name === 'second' && !available) throw new Error('unavailable');
+        writes.push(property.name);
+      },
+    },
+  });
+  await assert.rejects(
+    () => application.processDeviceMetrics({ device_id: 'd', first: 1, second: 2, third: 3 }),
+    /unavailable/,
+  );
+  available = true;
+  await application.processDeviceMetrics({ device_id: 'd', next: 4 });
+  assert.deepEqual(writes, ['first', 'next']);
+});

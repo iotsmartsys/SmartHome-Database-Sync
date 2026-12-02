@@ -1,10 +1,9 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const http = require('../../src/app/utils/http');
+const http = require('../../src/app/infrastructure/http/http-client');
 const { InfrastructureError, NotFoundError } = require('../../src/app/utils/errors');
-const { updateDevice } = require('../../src/app/managers/devices');
-const { createCapability } = require('../../src/app/managers/capabilities');
+const { deviceApi } = require('../../src/app/infrastructure/http/device-api');
 const { publish } = require('../../src/app/mqtt/publisher');
 const { handleCapabilityMessage, handleDiscoveryMessage } = require('../../src/app/mqtt/handlers');
 
@@ -22,7 +21,7 @@ test('atualização de dispositivo propaga falha HTTP como InfrastructureError',
 
   try {
     await assert.rejects(
-      () => updateDevice('device-01', []),
+      () => deviceApi.updateDevice('device-01', []),
       (error) =>
         error instanceof InfrastructureError && error.status === 503 && error.retryable === true,
     );
@@ -40,7 +39,9 @@ test('criação de capability propaga 404 como NotFoundError com resposta', asyn
   try {
     await assert.rejects(
       () =>
-        createCapability('zigbee-AA', { capability_name: 'on_off', type: 'boolean', value: true }),
+        deviceApi.createCapabilities('zigbee-AA', [
+          { capability_name: 'on_off', type: 'boolean', value: true },
+        ]),
       (error) => error instanceof NotFoundError && error.response === 'device not found',
     );
   } finally {

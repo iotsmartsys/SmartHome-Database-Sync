@@ -42,4 +42,4 @@ function serializePropertyValue(value) {
   return JSON.stringify(value);
 }
 
-module.exports = { createProcessDeviceMetrics, flattenProperty };
+module.exports = { createProcessDeviceMetrics };

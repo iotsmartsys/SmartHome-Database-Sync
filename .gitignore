@@ -98,3 +98,4 @@ env.bak/
 build/
 dist/
 node_modules/
+/.secrets/
